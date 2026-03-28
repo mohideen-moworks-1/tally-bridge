@@ -161,7 +161,7 @@ def render_download_page():
         with col3:
             st.metric("Warnings", total_warnings)
 
-        st.dataframe(pd.DataFrame(summary_data), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(summary_data), width="stretch", hide_index=True)
 
     # Output preview tabs
     if sheets:
@@ -171,13 +171,13 @@ def render_download_page():
 
         for i, (name, df) in enumerate(sheets.items()):
             with tabs[i]:
-                st.dataframe(df.head(50), use_container_width=True, height=350)
+                st.dataframe(df.head(50), width="stretch", height=350)
                 st.caption(f"Showing first 50 of {len(df)} rows")
 
         if review.has_items():
             with tabs[-1]:
                 review_df = review.to_dataframe()
-                st.dataframe(review_df, use_container_width=True, height=350)
+                st.dataframe(review_df, width="stretch", height=350)
                 st.caption(f"{len(review_df)} items to review")
 
     # Download button
@@ -191,10 +191,10 @@ def render_download_page():
             file_name=f"TallyBridge_ZohoImport_{st.session_state.filename.rsplit('.', 1)[0]}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             type="primary",
-            use_container_width=True,
+            width="stretch",
         )
     with col2:
-        if st.button("Start Over", use_container_width=True):
+        if st.button("Start Over", width="stretch"):
             # Clear all session state
             for key in list(st.session_state.keys()):
                 del st.session_state[key]
@@ -209,12 +209,13 @@ def render_download_page():
         )
 
         summary = review.get_summary()
-        for category, count in sorted(summary.items(), key=lambda x: -x[1]):
+        by_issue = summary.get("by_issue", {})
+        for category, count in sorted(by_issue.items(), key=lambda x: -x[1]):
             st.markdown(f"- **{category}**: {count} item(s)")
 
         with st.expander("View All Warnings"):
             review_df = review.to_dataframe()
-            st.dataframe(review_df, use_container_width=True)
+            st.dataframe(review_df, width="stretch")
 
 
 def _get_records_for_module(parsed_data, module_key: str, voucher_types: list) -> list:

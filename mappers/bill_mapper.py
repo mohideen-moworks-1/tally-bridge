@@ -46,10 +46,11 @@ class BillMapper(BaseMapper):
         return self._build_result(rows, warnings, skipped)
 
     def _group_csv_records(self, records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Group flat CSV records by voucher number for Day Book format."""
+        """Group flat records by voucher number for Day Book / XML format."""
         if not records:
             return records
-        if "ALLLEDGERENTRIES" in records[0] or "ALLINVENTORYENTRIES" in records[0]:
+        first = records[0]
+        if isinstance(first.get("ALLLEDGERENTRIES"), list) or isinstance(first.get("ALLINVENTORYENTRIES"), list):
             return records
 
         from collections import OrderedDict
@@ -67,27 +68,50 @@ class BillMapper(BaseMapper):
                 result.append(recs[0])
             else:
                 compound = dict(recs[0])
-                entries = []
-                party_name = None
-                for r in recs:
-                    dr = r.get("debit", 0)
-                    cr = r.get("credit", 0)
-                    name = str(r.get("particulars", "")).strip()
-                    entry = {"LEDGERNAME": name, "_group": ""}
-                    if cr and party_name is None:
-                        # For purchases, credit entry is the party (payable)
-                        entry["AMOUNT"] = float(cr)
-                        entry["ISDEEMEDPOSITIVE"] = "No"
-                        party_name = name
-                    elif dr:
-                        entry["AMOUNT"] = -float(dr)
-                        entry["ISDEEMEDPOSITIVE"] = "Yes"
-                    elif cr:
-                        entry["AMOUNT"] = float(cr)
-                        entry["ISDEEMEDPOSITIVE"] = "No"
-                    entries.append(entry)
+                inv_entries = []
+                ledger_entries = []
+                party_name = compound.get("party_ledger") or compound.get("PARTYLEDGERNAME", "")
 
-                compound["ALLLEDGERENTRIES"] = entries
+                for r in recs:
+                    if r.get("item_name") and r.get("rate") is not None:
+                        inv_entries.append({
+                            "STOCKITEMNAME": r.get("item_name", ""),
+                            "RATE": r.get("rate", ""),
+                            "BILLEDQTY": r.get("billed_qty") or r.get("quantity", ""),
+                            "AMOUNT": -(abs(r.get("amount", 0))) if r.get("amount") else "",
+                            "UNIT": r.get("unit", ""),
+                        })
+                    elif r.get("ledger_name"):
+                        entry = {
+                            "LEDGERNAME": r.get("ledger_name", ""),
+                            "AMOUNT": -r.get("debit", 0) if r.get("debit") else r.get("credit", 0),
+                            "ISDEEMEDPOSITIVE": "Yes" if r.get("is_deemed_positive") or r.get("is_debit") else "No",
+                            "_group": "",
+                        }
+                        ledger_entries.append(entry)
+                        if not party_name and not r.get("is_deemed_positive") and not r.get("is_debit"):
+                            party_name = r.get("ledger_name", "")
+                    else:
+                        dr = r.get("debit", 0)
+                        cr = r.get("credit", 0)
+                        name = str(r.get("particulars", "")).strip()
+                        entry = {"LEDGERNAME": name, "_group": ""}
+                        if cr and not party_name:
+                            entry["AMOUNT"] = float(cr)
+                            entry["ISDEEMEDPOSITIVE"] = "No"
+                            party_name = name
+                        elif dr:
+                            entry["AMOUNT"] = -float(dr)
+                            entry["ISDEEMEDPOSITIVE"] = "Yes"
+                        elif cr:
+                            entry["AMOUNT"] = float(cr)
+                            entry["ISDEEMEDPOSITIVE"] = "No"
+                        ledger_entries.append(entry)
+
+                if inv_entries:
+                    compound["ALLINVENTORYENTRIES"] = inv_entries
+                if ledger_entries:
+                    compound["ALLLEDGERENTRIES"] = ledger_entries
                 if party_name:
                     compound["PARTYLEDGERNAME"] = party_name
                     compound["particulars"] = party_name
@@ -98,7 +122,7 @@ class BillMapper(BaseMapper):
         warnings = []
         rows = []
 
-        vendor = record.get("PARTYLEDGERNAME") or record.get("particulars", "")
+        vendor = record.get("PARTYLEDGERNAME") or record.get("party_ledger") or record.get("particulars", "")
         vendor = normalize_ledger_name(str(vendor))
 
         vch_number = str(record.get("VOUCHERNUMBER") or record.get("voucher_number", "")).strip()

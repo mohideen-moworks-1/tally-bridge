@@ -50,16 +50,16 @@ class InvoiceMapper(BaseMapper):
         return self._build_result(rows, warnings, skipped)
 
     def _group_csv_records(self, records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Group flat CSV records by voucher number into compound voucher dicts.
+        """Group flat records by voucher number into compound voucher dicts.
 
-        If records already have ALLLEDGERENTRIES (XML-parsed), return as-is.
-        For CSV Day Book format, multiple rows with the same voucher number
-        are combined into one record with ALLLEDGERENTRIES.
+        Handles both CSV Day Book format and XML-flattened records.
+        Records with ALLLEDGERENTRIES already set are returned as-is.
         """
         if not records:
             return records
-        # Check if already structured (XML)
-        if "ALLLEDGERENTRIES" in records[0] or "ALLINVENTORYENTRIES" in records[0]:
+        # Check if already structured (pre-grouped XML with list sub-entries)
+        first = records[0]
+        if isinstance(first.get("ALLLEDGERENTRIES"), list) or isinstance(first.get("ALLINVENTORYENTRIES"), list):
             return records
 
         from collections import OrderedDict
@@ -67,7 +67,6 @@ class InvoiceMapper(BaseMapper):
         for rec in records:
             vnum = str(rec.get("voucher_number", "")).strip()
             if not vnum:
-                # No voucher number — treat as standalone
                 groups[id(rec)] = [rec]
             else:
                 groups.setdefault(vnum, []).append(rec)
@@ -78,26 +77,52 @@ class InvoiceMapper(BaseMapper):
                 result.append(recs[0])
             else:
                 # Combine into compound voucher
-                # First entry with debit is typically the party (receivable)
-                compound = dict(recs[0])  # base from first record
-                entries = []
-                party_name = None
-                for r in recs:
-                    dr = r.get("debit", 0)
-                    cr = r.get("credit", 0)
-                    name = str(r.get("particulars", "")).strip()
-                    entry = {"LEDGERNAME": name, "_group": ""}
-                    if dr:
-                        entry["AMOUNT"] = -float(dr)  # Tally convention: debit=negative
-                        entry["ISDEEMEDPOSITIVE"] = "Yes"
-                        if party_name is None:
-                            party_name = name
-                    elif cr:
-                        entry["AMOUNT"] = float(cr)
-                        entry["ISDEEMEDPOSITIVE"] = "No"
-                    entries.append(entry)
+                compound = dict(recs[0])
+                inv_entries = []
+                ledger_entries = []
+                party_name = compound.get("party_ledger") or compound.get("PARTYLEDGERNAME", "")
 
-                compound["ALLLEDGERENTRIES"] = entries
+                for r in recs:
+                    # XML-flattened records have item_name for inventory entries
+                    if r.get("item_name") and r.get("rate") is not None:
+                        inv_entries.append({
+                            "STOCKITEMNAME": r.get("item_name", ""),
+                            "RATE": r.get("rate", ""),
+                            "BILLEDQTY": r.get("billed_qty") or r.get("quantity", ""),
+                            "AMOUNT": -(abs(r.get("amount", 0))) if r.get("amount") else "",
+                            "UNIT": r.get("unit", ""),
+                        })
+                    elif r.get("ledger_name"):
+                        # XML-flattened ledger entry
+                        entry = {
+                            "LEDGERNAME": r.get("ledger_name", ""),
+                            "AMOUNT": -r.get("debit", 0) if r.get("debit") else r.get("credit", 0),
+                            "ISDEEMEDPOSITIVE": "Yes" if r.get("is_deemed_positive") or r.get("is_debit") else "No",
+                            "_group": "",
+                        }
+                        ledger_entries.append(entry)
+                        if not party_name and r.get("is_deemed_positive"):
+                            party_name = r.get("ledger_name", "")
+                    else:
+                        # CSV Day Book style
+                        dr = r.get("debit", 0)
+                        cr = r.get("credit", 0)
+                        name = str(r.get("particulars", "")).strip()
+                        entry = {"LEDGERNAME": name, "_group": ""}
+                        if dr:
+                            entry["AMOUNT"] = -float(dr)
+                            entry["ISDEEMEDPOSITIVE"] = "Yes"
+                            if not party_name:
+                                party_name = name
+                        elif cr:
+                            entry["AMOUNT"] = float(cr)
+                            entry["ISDEEMEDPOSITIVE"] = "No"
+                        ledger_entries.append(entry)
+
+                if inv_entries:
+                    compound["ALLINVENTORYENTRIES"] = inv_entries
+                if ledger_entries:
+                    compound["ALLLEDGERENTRIES"] = ledger_entries
                 if party_name:
                     compound["PARTYLEDGERNAME"] = party_name
                     compound["particulars"] = party_name
@@ -110,7 +135,7 @@ class InvoiceMapper(BaseMapper):
         rows = []
 
         # Extract voucher-level fields
-        customer = record.get("PARTYLEDGERNAME") or record.get("particulars", "")
+        customer = record.get("PARTYLEDGERNAME") or record.get("party_ledger") or record.get("particulars", "")
         customer = normalize_ledger_name(str(customer))
 
         vch_number = record.get("VOUCHERNUMBER") or record.get("voucher_number", "")

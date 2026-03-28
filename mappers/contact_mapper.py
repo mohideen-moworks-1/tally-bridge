@@ -48,7 +48,7 @@ class ContactMapper(BaseMapper):
         row = self._create_empty_row()
 
         # Display Name
-        name = record.get("LEDGERNAME") or record.get("particulars") or record.get("NAME", "")
+        name = record.get("LEDGERNAME") or record.get("ledger_name") or record.get("particulars") or record.get("NAME", "")
         name = normalize_ledger_name(str(name))
         row["Display Name"] = name
 
@@ -57,11 +57,11 @@ class ContactMapper(BaseMapper):
             warnings.append(f"Row {idx}: Missing contact name, set to 'Unknown Party — Row {idx}'")
 
         # Company Name
-        mailing_name = record.get("MAILINGNAME") or record.get("company", "")
+        mailing_name = record.get("MAILINGNAME") or record.get("mailing_name") or record.get("company", "")
         row["Company Name"] = clean_for_excel(str(mailing_name)) if mailing_name else name
 
         # Customer Type (inferred from Tally group)
-        tally_group = record.get("PARENT") or record.get("group") or record.get("_tally_group", "")
+        tally_group = record.get("PARENT") or record.get("parent_group") or record.get("group") or record.get("_tally_group", "")
         tally_group = str(tally_group).strip()
         row["Customer Type"] = get_contact_type(tally_group)
 
@@ -70,7 +70,7 @@ class ContactMapper(BaseMapper):
         row["Currency Code"] = str(currency).strip()
 
         # Address fields
-        address = record.get("ADDRESS", "")
+        address = record.get("ADDRESS") or record.get("address", "")
         if isinstance(address, list):
             # Tally XML ADDRESS.LIST returns a list of lines
             address_lines = [str(a).strip() for a in address if a]
@@ -82,7 +82,7 @@ class ContactMapper(BaseMapper):
 
         row["State"] = clean_for_excel(str(record.get("STATENAME") or record.get("state", "")))
         row["Country"] = clean_for_excel(str(record.get("COUNTRYNAME") or record.get("country", "")))
-        row["Zip"] = str(record.get("PINCODE") or record.get("zip", "")).strip()
+        row["Zip"] = str(record.get("PINCODE") or record.get("pincode") or record.get("zip", "")).strip()
 
         # Contact details
         row["Phone"] = str(record.get("LEDGERPHONE") or record.get("phone", "")).strip()
@@ -94,14 +94,14 @@ class ContactMapper(BaseMapper):
         gstin = record.get("PARTYGSTIN") or record.get("gstin", "")
         row["GST Identification Number (GSTIN)"] = str(gstin).strip()
 
-        gst_type = record.get("GSTREGISTRATIONTYPE") or record.get("gst_treatment", "")
+        gst_type = record.get("GSTREGISTRATIONTYPE") or record.get("gst_registration_type") or record.get("gst_treatment", "")
         if gst_type:
             row["GST Treatment"] = self._map_gst_treatment(str(gst_type))
         elif gstin:
             row["GST Treatment"] = "business_gst"
 
         # VAT fields
-        vat_number = record.get("TAXNUMBER") or record.get("vat_number", "")
+        vat_number = record.get("TAXNUMBER") or record.get("tax_number") or record.get("vat_number", "")
         row["VAT Number"] = str(vat_number).strip()
         if vat_number:
             row["VAT Treatment"] = "vat_registered"

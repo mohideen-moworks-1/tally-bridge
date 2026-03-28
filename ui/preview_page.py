@@ -40,7 +40,8 @@ def render_preview_page():
     filename = st.session_state.filename
 
     st.header("Data Preview")
-    st.caption(f"File: {filename} | Format: {detection.file_format.upper()} | Type: {detection.tally_report_type.replace('_', ' ').title()}")
+    report_type = detection.tally_report_type or "unknown"
+    st.caption(f"File: {filename} | Format: {detection.file_format.upper()} | Type: {report_type.replace('_', ' ').title()}")
 
     # Parse the file
     if "parsed_data" not in st.session_state:
@@ -56,7 +57,7 @@ def render_preview_page():
     if not parsed_data.raw_df.empty:
         st.dataframe(
             parsed_data.raw_df.head(100),
-            use_container_width=True,
+            width="stretch",
             height=400,
         )
         st.caption(f"Showing first 100 of {len(parsed_data.raw_df)} rows")
@@ -80,7 +81,7 @@ def render_preview_page():
                 "Detected As": canonical,
                 "Sample Values": str(parsed_data.raw_df[col].dropna().head(3).tolist()),
             })
-        st.dataframe(pd.DataFrame(col_data), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(col_data), width="stretch", hide_index=True)
 
     # Voucher type breakdown
     if parsed_data.voucher_groups:
@@ -91,7 +92,7 @@ def render_preview_page():
         )
         col1, col2 = st.columns([2, 1])
         with col1:
-            st.dataframe(breakdown_df, use_container_width=True, hide_index=True)
+            st.dataframe(breakdown_df, width="stretch", hide_index=True)
         with col2:
             st.bar_chart(breakdown_df.set_index("Voucher Type"))
 
@@ -111,13 +112,13 @@ def render_preview_page():
 
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Back to Upload", use_container_width=True):
+        if st.button("Back to Upload", width="stretch"):
             # Clear parsed data on back
             for key in ["parsed_data", "detection", "file_bytes", "filename"]:
                 st.session_state.pop(key, None)
             st.session_state.stage = "upload"
             st.rerun()
     with col2:
-        if st.button("Configure & Generate", type="primary", use_container_width=True):
+        if st.button("Configure & Generate", type="primary", width="stretch"):
             st.session_state.stage = "configure"
             st.rerun()

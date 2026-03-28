@@ -60,7 +60,7 @@ def render_config_page():
             suggested_modules.add(VOUCHER_TYPE_TO_MODULE[vtype_clean])
 
     # From report type
-    report_type = detection.tally_report_type
+    report_type = detection.tally_report_type or "unknown"
     if report_type in REPORT_TYPE_DEFAULT_MODULES:
         suggested_modules.update(REPORT_TYPE_DEFAULT_MODULES[report_type])
 
@@ -161,12 +161,12 @@ def render_config_page():
 
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Back to Preview", use_container_width=True):
+        if st.button("Back to Preview", width="stretch"):
             st.session_state.stage = "preview"
             st.rerun()
     with col2:
         if active_modules:
-            if st.button("Generate Zoho Files", type="primary", use_container_width=True):
+            if st.button("Generate Zoho Files", type="primary", width="stretch"):
                 st.session_state.stage = "download"
                 st.rerun()
         else:

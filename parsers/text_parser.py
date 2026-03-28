@@ -129,6 +129,7 @@ class TallyTextParser(BaseParser):
                 dtype=str,
                 keep_default_na=False,
                 on_bad_lines="skip",
+                skip_blank_lines=False,
             )
         except Exception as exc:
             result.add_warning(f"Tab-delimited read failed: {exc}")

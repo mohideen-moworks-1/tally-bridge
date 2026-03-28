@@ -39,7 +39,8 @@ def render_upload_page():
         with col1:
             st.metric("File Format", detection.file_format.upper())
         with col2:
-            st.metric("Report Type", detection.tally_report_type.replace("_", " ").title())
+            report_type = detection.tally_report_type or "unknown"
+            st.metric("Report Type", report_type.replace("_", " ").title())
         with col3:
             st.metric("Confidence", f"{detection.confidence:.0%}")
 
@@ -47,8 +48,9 @@ def render_upload_page():
 
         if detection.voucher_types_found:
             st.subheader("Voucher Types Found")
-            cols = st.columns(min(len(detection.voucher_types_found), 4))
-            for i, vtype in enumerate(detection.voucher_types_found):
+            vtype_list = sorted(detection.voucher_types_found)
+            cols = st.columns(min(len(vtype_list), 4))
+            for i, vtype in enumerate(vtype_list):
                 with cols[i % len(cols)]:
                     st.info(vtype)
 
@@ -59,7 +61,7 @@ def render_upload_page():
 
         st.divider()
 
-        if st.button("Proceed to Preview", type="primary", use_container_width=True):
+        if st.button("Proceed to Preview", type="primary", width="stretch"):
             st.session_state.stage = "preview"
             st.rerun()
 

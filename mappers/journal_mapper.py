@@ -45,10 +45,11 @@ class JournalMapper(BaseMapper):
         return self._build_result(rows, warnings, skipped)
 
     def _group_csv_records(self, records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Group flat CSV records by voucher number for Day Book format."""
+        """Group flat records by voucher number for Day Book / XML format."""
         if not records:
             return records
-        if "ALLLEDGERENTRIES" in records[0]:
+        first = records[0]
+        if isinstance(first.get("ALLLEDGERENTRIES"), list):
             return records
 
         from collections import OrderedDict
@@ -68,16 +69,25 @@ class JournalMapper(BaseMapper):
                 compound = dict(recs[0])
                 entries = []
                 for r in recs:
-                    dr = r.get("debit", 0)
-                    cr = r.get("credit", 0)
-                    name = str(r.get("particulars", "")).strip()
-                    entry = {"LEDGERNAME": name}
-                    if dr:
-                        entry["AMOUNT"] = -float(dr)
-                        entry["ISDEEMEDPOSITIVE"] = "Yes"
-                    elif cr:
-                        entry["AMOUNT"] = float(cr)
-                        entry["ISDEEMEDPOSITIVE"] = "No"
+                    if r.get("ledger_name"):
+                        # XML-flattened record
+                        entry = {
+                            "LEDGERNAME": r.get("ledger_name", ""),
+                            "AMOUNT": -r.get("debit", 0) if r.get("debit") else r.get("credit", 0),
+                            "ISDEEMEDPOSITIVE": "Yes" if r.get("is_deemed_positive") or r.get("is_debit") else "No",
+                        }
+                    else:
+                        # CSV Day Book style
+                        dr = r.get("debit", 0)
+                        cr = r.get("credit", 0)
+                        name = str(r.get("particulars", "")).strip()
+                        entry = {"LEDGERNAME": name}
+                        if dr:
+                            entry["AMOUNT"] = -float(dr)
+                            entry["ISDEEMEDPOSITIVE"] = "Yes"
+                        elif cr:
+                            entry["AMOUNT"] = float(cr)
+                            entry["ISDEEMEDPOSITIVE"] = "No"
                     entries.append(entry)
                 compound["ALLLEDGERENTRIES"] = entries
                 result.append(compound)

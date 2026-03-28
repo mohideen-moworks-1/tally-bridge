@@ -46,7 +46,7 @@ class COAMapper(BaseMapper):
         row = self._create_empty_row()
 
         # Account Name
-        name = record.get("LEDGERNAME") or record.get("particulars") or record.get("NAME", "")
+        name = record.get("LEDGERNAME") or record.get("ledger_name") or record.get("particulars") or record.get("NAME", "")
         name = normalize_ledger_name(str(name))
         row["Account Name"] = name
 
@@ -59,7 +59,7 @@ class COAMapper(BaseMapper):
         row["Account Code"] = str(code).strip() if code else ""
 
         # Parent Account / Group
-        parent = record.get("PARENT") or record.get("group") or ""
+        parent = record.get("PARENT") or record.get("parent_group") or record.get("group") or ""
         parent = str(parent).strip()
         row["Parent Account"] = parent
 
